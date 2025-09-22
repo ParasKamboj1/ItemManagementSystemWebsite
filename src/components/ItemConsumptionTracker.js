@@ -361,7 +361,7 @@ const ItemConsumptionTracker = () => {
       'Employee ID': item.employeeId,
       'Date': item.date,
       'Item Brand': item.brand,
-      'Cost ($)': item.cost.toFixed(2),
+      'Cost ()': item.cost.toFixed(2),
       'Person': item.buyer,
       'Type': item.type
     }));
@@ -585,18 +585,14 @@ const ItemConsumptionTracker = () => {
             </div>
             
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Item Brand</label>
-              <select
+              <label className="block text-sm font-medium text-slate-700 mb-2">Item Brand</label>        
+                <input
+                type="text"
+                placeholder={activePage === 'brand' ? 'Brand name' : 'Product name'}
                 value={newItem.brand}
                 onChange={(e) => setNewItem({ ...newItem, brand: e.target.value })}
                 className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-              >
-                <option value="">Select brand</option>
-                {brands.slice(1).map(brand => (
-                  <option key={brand} value={brand}>{brand}</option>
-                  
-                ))}
-              </select>
+              />
             </div>
             
             <div>
@@ -776,7 +772,7 @@ const ItemConsumptionTracker = () => {
                         </td>
                         {activePage === 'buyer' && (
                           <td className="px-6 py-4">
-                            <span className="text-lg font-bold text-green-600">${item.cost.toFixed(2)}</span>
+                            <span className="text-lg font-bold text-green-600"><IndianRupee/>{item.cost.toFixed(2)}</span>
                           </td>
                         )}
                         <td className="px-6 py-4">
