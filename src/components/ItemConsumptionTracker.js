@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell, AreaChart, Area } from 'recharts';
-import { Plus, Trash2, Edit3, BarChart3, TrendingUp, Package, Calendar, Download, User, ShoppingCart, TrendingDown, Search, Filter, Eye, Activity, DollarSign } from 'lucide-react';
+import { Plus, Trash2, Edit3, BarChart3, TrendingUp, Package, Calendar, Download, User, ShoppingCart, TrendingDown, Search, Filter, Eye, Activity, IndianRupee } from 'lucide-react';
 import axios from "axios";
 
 const ItemConsumptionTracker = () => {
@@ -27,7 +27,7 @@ const ItemConsumptionTracker = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
 
-  // Fetch data from APIs on component mount
+
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -372,7 +372,7 @@ const ItemConsumptionTracker = () => {
       'Employee ID': '',
       'Date': '',
       'Item Brand': `${filteredItems.length} records`,
-      'Cost ($)': filteredItems.reduce((sum, item) => sum + item.cost, 0).toFixed(2),
+      'Cost ()': filteredItems.reduce((sum, item) => sum + item.cost, 0).toFixed(2),
       'Person': `${uniqueBuyers} unique people`,
       'Type': activePage
     };
@@ -462,10 +462,10 @@ const ItemConsumptionTracker = () => {
               
               <div className="bg-gradient-to-br from-green-50 to-green-100 p-4 rounded-xl border border-green-200/50">
                 <div className="flex items-center gap-2 mb-1">
-                  <DollarSign className="w-4 h-4 text-green-600" />
+                  <IndianRupee className="w-4 h-4 text-green-600" />
                   <span className="text-sm font-medium text-green-700">Total Value</span>
                 </div>
-                <div className="text-2xl font-bold text-green-900">${totalCost.toFixed(2)}</div>
+                <div className="text-2xl font-bold text-green-900">{totalCost.toFixed(2)}</div>
               </div>
               
               <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-xl border border-purple-200/50">
@@ -594,6 +594,7 @@ const ItemConsumptionTracker = () => {
                 <option value="">Select brand</option>
                 {brands.slice(1).map(brand => (
                   <option key={brand} value={brand}>{brand}</option>
+                  
                 ))}
               </select>
             </div>
@@ -613,7 +614,7 @@ const ItemConsumptionTracker = () => {
             
             {activePage === 'buyer' && (
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Cost ($)</label>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Cost (R)</label>
                 <input
                   type="number"
                   step="0.01"
