@@ -1,4 +1,4 @@
-import ItemConsumptionTracker from "./components/ItemConsumptionTracker";
+import ItemConsumptionTracker from "./ItemConsumptionTracker";
 
 function App() {
   return (
