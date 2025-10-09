@@ -15,7 +15,6 @@ import { useFilters } from './hooks/useFilters';
 import { useDataProcessing } from './hooks/useDataProcessing';
 import UtilitiesPage from './components/UtilitiesPage';
 
-
 const ItemConsumptionTracker = () => {
   const [newItem, setNewItem] = useState({
     name: '',
@@ -137,7 +136,7 @@ const ItemConsumptionTracker = () => {
           return;
         }
       }
-    } else {
+    } else if (activePage === 'consumption') {
       if (!newItem.name || !newItem.quantity || !newItem.employeeId || !newItem.brand || !newItem.buyer) {
         alert('Please fill in all required fields');
         return;
@@ -275,7 +274,7 @@ const ItemConsumptionTracker = () => {
 
   const handlePageChange = (pageId) => {
     setActivePage(pageId);
-    if (pageId !== 'forecasting') {
+    if (pageId !== 'forecasting' && pageId !== 'utilities') {
       setNewItem({
         ...newItem,
         type: pageId === 'buyer' ? 'purchase' : 'consumption',
@@ -301,7 +300,11 @@ const ItemConsumptionTracker = () => {
           onPageChange={handlePageChange}
         />
 
-        {activePage !== 'forecasting' ? (
+        {activePage === 'utilities' ? (
+          <UtilitiesPage />
+        ) : activePage === 'forecasting' ? (
+          <ForecastingPage items={items} />
+        ) : (
           <>
             <PurchaseConsumptionForm
               activePage={activePage}
@@ -348,8 +351,6 @@ const ItemConsumptionTracker = () => {
               getChartData={getChartData}
             />
           </>
-        ) : (
-          <ForecastingPage items={items} />
         )}
       </div>
     </div>

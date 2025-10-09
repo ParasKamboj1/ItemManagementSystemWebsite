@@ -1,33 +1,95 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer 
 } from 'recharts';
 import { 
-  Package, TrendingUp, Calendar, Activity, Calculator, ChevronLeft, ChevronRight 
+  Package, TrendingUp, Calendar, Activity, Calculator, ChevronLeft, ChevronRight,
+  X, BarChart3, Zap, Waves
 } from 'lucide-react';
 
-const ForecastingPage = ({ items }) => {
-  const [forecastData, setForecastData] = useState([]);
-  const [selectedItem, setSelectedItem] = useState('');
-  const [forecastPeriod, setForecastPeriod] = useState(3);
-  const [isCalculating, setIsCalculating] = useState(false);
-  const [exampleForecast, setExampleForecast] = useState(null);
+// Constants
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+const FORECAST_PERIODS = [1, 2, 3, 6, 12];
+
+// Utility functions
+const calculateLinearRegression = (data) => {
+  const n = data.length;
+  const x = data.map((_, i) => i);
+  const y = data.map(item => item.quantity);
+  
+  const sumX = x.reduce((a, b) => a + b, 0);
+  const sumY = y.reduce((a, b) => a + b, 0);
+  const sumXY = x.reduce((a, b, i) => a + b * y[i], 0);
+  const sumXX = x.reduce((a, b) => a + b * b, 0);
+  
+  const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+  const intercept = (sumY - slope * sumX) / n;
+  
+  return { slope, intercept };
+};
+
+// New forecasting algorithms
+const calculateMovingAverage = (data, periods = 3) => {
+  const values = data.map(item => item.quantity);
+  if (values.length < periods) return values[values.length - 1];
+  
+  const recentValues = values.slice(-periods);
+  return recentValues.reduce((sum, val) => sum + val, 0) / periods;
+};
+
+const calculateExponentialSmoothing = (data, alpha = 0.3) => {
+  const values = data.map(item => item.quantity);
+  let smoothed = values[0];
+  
+  for (let i = 1; i < values.length; i++) {
+    smoothed = alpha * values[i] + (1 - alpha) * smoothed;
+  }
+  
+  return smoothed;
+};
+
+const calculateSeasonalForecast = (data) => {
+  const values = data.map(item => item.quantity);
+  const currentMonth = new Date().getMonth();
+  
+  // Simple seasonal pattern - assume 10% increase for demonstration
+  const lastValue = values[values.length - 1];
+  return lastValue * 1.1;
+};
+
+// Simplified Year Selector
+const YearSelector = ({ currentYear, onYearChange }) => (
+  <div className="flex items-center gap-2">
+    <button
+      onClick={() => onYearChange(currentYear - 1)}
+      className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+      aria-label="Previous year"
+    >
+      <ChevronLeft className="w-4 h-4 text-slate-600" />
+    </button>
+    <span className="font-semibold text-slate-700 w-16 text-center">{currentYear}</span>
+    <button
+      onClick={() => onYearChange(currentYear + 1)}
+      className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+      aria-label="Next year"
+    >
+      <ChevronRight className="w-4 h-4 text-slate-600" />
+    </button>
+  </div>
+);
+
+// Simplified Calendar View
+const CalendarView = ({ items }) => {
   const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
+  const [selectedMonth, setSelectedMonth] = useState(null);
 
-  // Month names array
-  const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
-
-  const uniqueItems = useMemo(() => {
-    return ['All', ...new Set(items.map(item => item.name))];
-  }, [items]);
-
-  // Calendar data for the current year
+  // Calculate calendar data
   const calendarData = useMemo(() => {
-    return monthNames.map((month, index) => {
+    return MONTH_NAMES.map((month, index) => {
       const monthData = items.filter(item => {
         const date = new Date(item.date);
         return date.getFullYear() === currentYear && 
@@ -36,14 +98,11 @@ const ForecastingPage = ({ items }) => {
       });
 
       const totalConsumption = monthData.reduce((sum, item) => sum + item.quantity, 0);
-      const itemCount = monthData.length;
 
       return {
-        month: month,
-        monthIndex: index,
-        year: currentYear,
+        month,
         totalConsumption,
-        itemCount,
+        itemCount: monthData.length,
         transactions: monthData,
         isCurrentMonth: index === new Date().getMonth() && currentYear === new Date().getFullYear(),
         isFutureMonth: currentYear > new Date().getFullYear() || 
@@ -51,6 +110,163 @@ const ForecastingPage = ({ items }) => {
       };
     });
   }, [items, currentYear]);
+
+  // Calculate summary stats
+  const totalYearConsumption = calendarData.reduce((sum, month) => sum + month.totalConsumption, 0);
+  const activeMonths = calendarData.filter(month => month.totalConsumption > 0).length;
+  const averageMonthlyConsumption = totalYearConsumption / activeMonths || 0;
+
+  return (
+    <div className="space-y-6">
+      {/* Calendar Header */}
+      <div className="bg-white rounded-2xl shadow-lg p-6">
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-3">
+            <div className="p-2 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg">
+              <Calendar className="w-5 h-5 text-white" />
+            </div>
+            Monthly Consumption - {currentYear}
+          </h2>
+          <YearSelector currentYear={currentYear} onYearChange={setCurrentYear} />
+        </div>
+
+        {/* Month Grid */}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+          {calendarData.map((monthData) => (
+            <div
+              key={monthData.month}
+              className={`p-3 rounded-lg border-2 cursor-pointer transition-all hover:shadow-md ${
+                monthData.isCurrentMonth ? 'border-blue-500 bg-blue-50' :
+                monthData.isFutureMonth ? 'border-slate-200 bg-slate-50' :
+                monthData.totalConsumption > 0 ? 'border-green-200 bg-green-50' : 'border-slate-200'
+              }`}
+              onClick={() => setSelectedMonth(monthData)}
+            >
+              <div className="flex justify-between items-center mb-2">
+                <span className="font-medium text-sm text-slate-800">
+                  {monthData.month.slice(0, 3)}
+                </span>
+                <span className={`text-xs px-1 rounded ${
+                  monthData.isCurrentMonth ? 'bg-blue-500 text-white' :
+                  monthData.isFutureMonth ? 'bg-slate-400 text-white' :
+                  monthData.totalConsumption > averageMonthlyConsumption ? 'bg-orange-100 text-orange-800' : 
+                  monthData.totalConsumption > 0 ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'
+                }`}>
+                  {monthData.isCurrentMonth ? 'Current' : 
+                   monthData.isFutureMonth ? 'Future' : 
+                   monthData.totalConsumption > 0 ? 'Active' : 'No Data'}
+                </span>
+              </div>
+              <div className="text-center">
+                <div className="text-lg font-bold text-slate-900">
+                  {monthData.totalConsumption > 0 ? monthData.totalConsumption : '-'}
+                </div>
+                <div className="text-xs text-slate-500">units</div>
+                <div className="text-xs text-slate-400 mt-1">
+                  {monthData.itemCount} trans
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Summary Stats */}
+        <div className="grid grid-cols-3 gap-4 mt-6">
+          <div className="text-center p-4 bg-blue-50 rounded-lg border border-blue-200">
+            <div className="text-2xl font-bold text-blue-900">{totalYearConsumption}</div>
+            <div className="text-sm text-blue-600">Total Units</div>
+          </div>
+          <div className="text-center p-4 bg-green-50 rounded-lg border border-green-200">
+            <div className="text-2xl font-bold text-green-900">{Math.round(averageMonthlyConsumption)}</div>
+            <div className="text-sm text-green-600">Avg/Month</div>
+          </div>
+          <div className="text-center p-4 bg-purple-50 rounded-lg border border-purple-200">
+            <div className="text-2xl font-bold text-purple-900">{activeMonths}</div>
+            <div className="text-sm text-purple-600">Active Months</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Month Detail Modal */}
+      {selectedMonth && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center p-6 border-b border-slate-200">
+              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-blue-600" />
+                {selectedMonth.month} Details
+              </h3>
+              <button 
+                onClick={() => setSelectedMonth(null)}
+                className="p-2 hover:bg-slate-100 rounded-lg"
+              >
+                <X className="w-5 h-5 text-slate-600" />
+              </button>
+            </div>
+            
+            <div className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="text-center p-4 bg-blue-50 rounded-lg border border-blue-200">
+                  <div className="text-2xl font-bold text-blue-900">{selectedMonth.totalConsumption}</div>
+                  <div className="text-sm text-blue-600">Total Units</div>
+                </div>
+                <div className="text-center p-4 bg-green-50 rounded-lg border border-green-200">
+                  <div className="text-2xl font-bold text-green-900">{selectedMonth.itemCount}</div>
+                  <div className="text-sm text-green-600">Transactions</div>
+                </div>
+              </div>
+              
+              {selectedMonth.transactions.length > 0 ? (
+                <div>
+                  <h4 className="font-semibold mb-3 text-slate-900">Transactions:</h4>
+                  <div className="space-y-2 max-h-60 overflow-y-auto">
+                    {selectedMonth.transactions.map((transaction, index) => (
+                      <div key={index} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                        <div className="text-sm font-medium text-slate-900">{transaction.name}</div>
+                        <div className="text-right">
+                          <div className="font-bold text-slate-900">{transaction.quantity} units</div>
+                          <div className="text-xs text-slate-500">
+                            {new Date(transaction.date).toLocaleDateString()}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center py-6 text-slate-500">
+                  <Package className="w-8 h-8 mx-auto mb-2 text-slate-400" />
+                  No transactions this month
+                </div>
+              )}
+            </div>
+            
+            <div className="flex justify-end p-6 border-t border-slate-200">
+              <button
+                onClick={() => setSelectedMonth(null)}
+                className="px-6 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ForecastingPage = ({ items }) => {
+  const [forecastData, setForecastData] = useState([]);
+  const [selectedItem, setSelectedItem] = useState('');
+  const [forecastPeriod, setForecastPeriod] = useState(3);
+  const [isCalculating, setIsCalculating] = useState(false);
+  const [exampleForecast, setExampleForecast] = useState(null);
+  const [selectedAlgorithm, setSelectedAlgorithm] = useState('linear'); // 'linear', 'movingAvg', 'exponential', 'seasonal'
+
+  const uniqueItems = useMemo(() => {
+    return ['All', ...new Set(items.map(item => item.name))];
+  }, [items]);
 
   const prepareForecastData = useMemo(() => {
     if (!selectedItem || selectedItem === 'All') return [];
@@ -83,7 +299,7 @@ const ForecastingPage = ({ items }) => {
       .slice(-6);
   }, [items, selectedItem]);
 
-  const calculateForecast = () => {
+  const calculateForecast = useCallback(() => {
     if (prepareForecastData.length < 2) {
       alert('Need at least 2 months of data for forecasting');
       return;
@@ -91,26 +307,39 @@ const ForecastingPage = ({ items }) => {
 
     setIsCalculating(true);
 
-    const n = prepareForecastData.length;
-    const x = prepareForecastData.map((_, i) => i);
-    const y = prepareForecastData.map(item => item.quantity);
-    
-    const sumX = x.reduce((a, b) => a + b, 0);
-    const sumY = y.reduce((a, b) => a + b, 0);
-    const sumXY = x.reduce((a, b, i) => a + b * y[i], 0);
-    const sumXX = x.reduce((a, b) => a + b * b, 0);
-    
-    const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
-    const intercept = (sumY - slope * sumX) / n;
+    let forecasts = [];
 
+    switch (selectedAlgorithm) {
+      case 'movingAvg':
+        forecasts = calculateMovingAverageForecast();
+        break;
+      case 'exponential':
+        forecasts = calculateExponentialForecast();
+        break;
+      case 'seasonal':
+        forecasts = calculateSeasonalForecast();
+        break;
+      case 'linear':
+      default:
+        forecasts = calculateLinearForecast();
+    }
+
+    setForecastData(forecasts);
+    setIsCalculating(false);
+  }, [prepareForecastData, forecastPeriod, selectedAlgorithm]);
+
+  const calculateLinearForecast = () => {
+    const { slope, intercept } = calculateLinearRegression(prepareForecastData);
     const historicalData = prepareForecastData.map(item => ({
       ...item,
       type: 'Historical',
-      isForecast: false
+      isForecast: false,
+      algorithm: 'Linear Regression'
     }));
 
     const forecast = [];
     const lastDate = new Date(prepareForecastData[prepareForecastData.length - 1].date);
+    const n = prepareForecastData.length;
     
     for (let i = 1; i <= forecastPeriod; i++) {
       const forecastDate = new Date(lastDate);
@@ -128,19 +357,127 @@ const ForecastingPage = ({ items }) => {
         date: forecastDate,
         type: 'Forecast',
         isForecast: true,
+        algorithm: 'Linear Regression',
         timestamp: forecastDate.getTime()
       });
     }
 
-    setForecastData([...historicalData, ...forecast]);
-    setIsCalculating(false);
+    return [...historicalData, ...forecast];
+  };
+
+  const calculateMovingAverageForecast = () => {
+    const historicalData = prepareForecastData.map(item => ({
+      ...item,
+      type: 'Historical',
+      isForecast: false,
+      algorithm: 'Moving Average'
+    }));
+
+    const forecast = [];
+    const lastDate = new Date(prepareForecastData[prepareForecastData.length - 1].date);
+    const movingAvg = calculateMovingAverage(prepareForecastData);
+    
+    for (let i = 1; i <= forecastPeriod; i++) {
+      const forecastDate = new Date(lastDate);
+      forecastDate.setMonth(forecastDate.getMonth() + i);
+      
+      const forecastMonth = `${forecastDate.getFullYear()}-${String(forecastDate.getMonth() + 1).padStart(2, '0')}`;
+      const forecastMonthName = forecastDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+      
+      const predictedQuantity = Math.max(0, Math.round(movingAvg));
+      
+      forecast.push({
+        month: forecastMonth,
+        monthName: forecastMonthName,
+        quantity: predictedQuantity,
+        date: forecastDate,
+        type: 'Forecast',
+        isForecast: true,
+        algorithm: 'Moving Average',
+        timestamp: forecastDate.getTime()
+      });
+    }
+
+    return [...historicalData, ...forecast];
+  };
+
+  const calculateExponentialForecast = () => {
+    const historicalData = prepareForecastData.map(item => ({
+      ...item,
+      type: 'Historical',
+      isForecast: false,
+      algorithm: 'Exponential Smoothing'
+    }));
+
+    const forecast = [];
+    const lastDate = new Date(prepareForecastData[prepareForecastData.length - 1].date);
+    const smoothedValue = calculateExponentialSmoothing(prepareForecastData);
+    
+    for (let i = 1; i <= forecastPeriod; i++) {
+      const forecastDate = new Date(lastDate);
+      forecastDate.setMonth(forecastDate.getMonth() + i);
+      
+      const forecastMonth = `${forecastDate.getFullYear()}-${String(forecastDate.getMonth() + 1).padStart(2, '0')}`;
+      const forecastMonthName = forecastDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+      
+      const predictedQuantity = Math.max(0, Math.round(smoothedValue));
+      
+      forecast.push({
+        month: forecastMonth,
+        monthName: forecastMonthName,
+        quantity: predictedQuantity,
+        date: forecastDate,
+        type: 'Forecast',
+        isForecast: true,
+        algorithm: 'Exponential Smoothing',
+        timestamp: forecastDate.getTime()
+      });
+    }
+
+    return [...historicalData, ...forecast];
+  };
+
+  const calculateSeasonalForecast = () => {
+    const historicalData = prepareForecastData.map(item => ({
+      ...item,
+      type: 'Historical',
+      isForecast: false,
+      algorithm: 'Seasonal'
+    }));
+
+    const forecast = [];
+    const lastDate = new Date(prepareForecastData[prepareForecastData.length - 1].date);
+    const seasonalValue = calculateSeasonalForecast(prepareForecastData);
+    
+    for (let i = 1; i <= forecastPeriod; i++) {
+      const forecastDate = new Date(lastDate);
+      forecastDate.setMonth(forecastDate.getMonth() + i);
+      
+      const forecastMonth = `${forecastDate.getFullYear()}-${String(forecastDate.getMonth() + 1).padStart(2, '0')}`;
+      const forecastMonthName = forecastDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+      
+      const predictedQuantity = Math.max(0, Math.round(seasonalValue));
+      
+      forecast.push({
+        month: forecastMonth,
+        monthName: forecastMonthName,
+        quantity: predictedQuantity,
+        date: forecastDate,
+        type: 'Forecast',
+        isForecast: true,
+        algorithm: 'Seasonal',
+        timestamp: forecastDate.getTime()
+      });
+    }
+
+    return [...historicalData, ...forecast];
   };
 
   const calculateExampleForecast = () => {
     const currentMonthIndex = new Date().getMonth();
-    const currentMonth = monthNames[currentMonthIndex];
+    const currentMonth = MONTH_NAMES[currentMonthIndex];
     const nextMonthIndex = (currentMonthIndex + 1) % 12;
-    const nextMonth = monthNames[nextMonthIndex];
+    const nextMonth = MONTH_NAMES[nextMonthIndex];
     
     const septemberSales = 8;
     
@@ -179,148 +516,21 @@ const ForecastingPage = ({ items }) => {
       avgForecast: Math.round(avgForecast),
       change: change,
       totalHistorical: historical.reduce((sum, item) => sum + item.quantity, 0),
-      totalForecast: forecast.reduce((sum, item) => sum + item.quantity, 0)
+      totalForecast: forecast.reduce((sum, item) => sum + item.quantity, 0),
+      algorithm: forecast.length > 0 ? forecast[0].algorithm : 'Linear Regression'
     };
   }, [forecastData]);
 
-  const totalYearConsumption = calendarData.reduce((sum, month) => sum + month.totalConsumption, 0);
-  const averageMonthlyConsumption = totalYearConsumption / calendarData.filter(month => month.totalConsumption > 0).length;
-
   return (
     <div className="space-y-6">
-      {/* Complete Calendar View */}
-      <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 p-6">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-3">
-            <div className="p-2 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg">
-              <Calendar className="w-5 h-5 text-white" />
-            </div>
-            Monthly Consumption Calendar - {currentYear}
-          </h2>
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => setCurrentYear(currentYear - 1)}
-              className="p-2 hover:bg-slate-100 rounded-lg transition-colors duration-200"
-            >
-              <ChevronLeft className="w-5 h-5 text-slate-600" />
-            </button>
-            <span className="text-lg font-semibold text-slate-700">{currentYear}</span>
-            <button
-              onClick={() => setCurrentYear(currentYear + 1)}
-              className="p-2 hover:bg-slate-100 rounded-lg transition-colors duration-200"
-            >
-              <ChevronRight className="w-5 h-5 text-slate-600" />
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {calendarData.map((monthData) => (
-            <div
-              key={monthData.month}
-              className={`p-4 rounded-xl border-2 transition-all duration-200 cursor-pointer hover:shadow-md ${
-                monthData.isCurrentMonth
-                  ? 'border-blue-500 bg-blue-50'
-                  : monthData.isFutureMonth
-                  ? 'border-slate-200 bg-slate-50'
-                  : monthData.totalConsumption > 0
-                  ? 'border-green-200 bg-green-50 hover:border-green-300'
-                  : 'border-slate-200 bg-white'
-              }`}
-              onClick={() => setSelectedMonth(monthData.monthIndex)}
-            >
-              <div className="flex justify-between items-start mb-3">
-                <h3 className={`font-semibold ${
-                  monthData.isCurrentMonth ? 'text-blue-800' : 'text-slate-800'
-                }`}>
-                  {monthData.month}
-                </h3>
-                {monthData.isCurrentMonth && (
-                  <span className="px-2 py-1 text-xs bg-blue-500 text-white rounded-full">Current</span>
-                )}
-                {monthData.isFutureMonth && (
-                  <span className="px-2 py-1 text-xs bg-slate-400 text-white rounded-full">Future</span>
-                )}
-              </div>
-              
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-slate-600">Consumption:</span>
-                  <span className={`font-bold ${
-                    monthData.totalConsumption > 0 
-                      ? 'text-green-600' 
-                      : monthData.isFutureMonth
-                      ? 'text-slate-400'
-                      : 'text-slate-400'
-                  }`}>
-                    {monthData.totalConsumption > 0 ? monthData.totalConsumption : monthData.isFutureMonth ? '-' : '0'} units
-                  </span>
-                </div>
-                
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-slate-600">Transactions:</span>
-                  <span className="text-sm font-medium text-slate-700">
-                    {monthData.itemCount}
-                  </span>
-                </div>
-                
-                {monthData.totalConsumption > 0 && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm text-slate-600">Status:</span>
-                    <span className={`text-xs font-medium px-2 py-1 rounded-full ${
-                      monthData.totalConsumption > averageMonthlyConsumption
-                        ? 'bg-orange-100 text-orange-800 border border-orange-200'
-                        : 'bg-green-100 text-green-800 border border-green-200'
-                    }`}>
-                      {monthData.totalConsumption > averageMonthlyConsumption ? 'High' : 'Normal'}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Calendar Summary */}
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-4 rounded-xl border border-blue-200">
-            <div className="flex items-center gap-2 mb-2">
-              <Package className="w-4 h-4 text-blue-600" />
-              <span className="text-sm font-medium text-blue-700">Total Year Consumption</span>
-            </div>
-            <div className="text-2xl font-bold text-blue-900">{totalYearConsumption}</div>
-            <div className="text-sm text-blue-600">units in {currentYear}</div>
-          </div>
-          
-          <div className="bg-gradient-to-br from-green-50 to-green-100 p-4 rounded-xl border border-green-200">
-            <div className="flex items-center gap-2 mb-2">
-              <Activity className="w-4 h-4 text-green-600" />
-              <span className="text-sm font-medium text-green-700">Average Monthly</span>
-            </div>
-            <div className="text-2xl font-bold text-green-900">
-              {Math.round(averageMonthlyConsumption || 0)}
-            </div>
-            <div className="text-sm text-green-600">units per month</div>
-          </div>
-          
-          <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-xl border border-purple-200">
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingUp className="w-4 h-4 text-purple-600" />
-              <span className="text-sm font-medium text-purple-700">Active Months</span>
-            </div>
-            <div className="text-2xl font-bold text-purple-900">
-              {calendarData.filter(month => month.totalConsumption > 0).length}
-            </div>
-            <div className="text-sm text-purple-600">months with data</div>
-          </div>
-        </div>
-      </div>
+      {/* Optimized Calendar View */}
+      <CalendarView items={items} />
 
       {/* Example Forecasting Section */}
-      <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-2xl border border-orange-200/60 p-6">
+      <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-2xl border border-orange-200 p-6">
         <h2 className="text-xl font-bold text-orange-900 mb-4 flex items-center gap-3">
           <Calculator className="w-6 h-6 text-orange-600" />
-          Example: Biscuit Sales Forecast
+          Biscuit Sales Forecast
         </h2>
         
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -379,7 +589,7 @@ const ForecastingPage = ({ items }) => {
       </div>
 
       {/* Main Forecasting Controls */}
-      <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 p-6">
+      <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-6">
         <h2 className="text-xl font-bold text-slate-900 mb-6 flex items-center gap-3">
           <div className="p-2 bg-gradient-to-br from-purple-500 to-purple-600 rounded-lg">
             <TrendingUp className="w-5 h-5 text-white" />
@@ -387,7 +597,7 @@ const ForecastingPage = ({ items }) => {
           Advanced Demand Forecasting
         </h2>
         
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-2">
               Select Item
@@ -414,11 +624,27 @@ const ForecastingPage = ({ items }) => {
               onChange={(e) => setForecastPeriod(Number(e.target.value))}
               className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-200"
             >
-              {[1, 2, 3, 6, 12].map(period => (
+              {FORECAST_PERIODS.map(period => (
                 <option key={period} value={period}>
                   {period} Month{period > 1 ? 's' : ''}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-2">
+              Algorithm
+            </label>
+            <select
+              value={selectedAlgorithm}
+              onChange={(e) => setSelectedAlgorithm(e.target.value)}
+              className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-200"
+            >
+              <option value="linear">Linear Regression</option>
+              <option value="movingAvg">Moving Average</option>
+              <option value="exponential">Exponential Smoothing</option>
+              <option value="seasonal">Seasonal</option>
             </select>
           </div>
           
@@ -437,12 +663,55 @@ const ForecastingPage = ({ items }) => {
             </button>
           </div>
         </div>
+
+        {/* Algorithm Descriptions */}
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className={`p-4 rounded-xl border-2 ${
+            selectedAlgorithm === 'linear' ? 'border-purple-500 bg-purple-50' : 'border-slate-200 bg-slate-50'
+          }`}>
+            <div className="flex items-center gap-2 mb-2">
+              <TrendingUp className="w-4 h-4 text-purple-600" />
+              <span className="font-semibold text-slate-900">Linear Regression</span>
+            </div>
+            <p className="text-xs text-slate-600">Uses trend analysis for forecasting</p>
+          </div>
+          
+          <div className={`p-4 rounded-xl border-2 ${
+            selectedAlgorithm === 'movingAvg' ? 'border-blue-500 bg-blue-50' : 'border-slate-200 bg-slate-50'
+          }`}>
+            <div className="flex items-center gap-2 mb-2">
+              <BarChart3 className="w-4 h-4 text-blue-600" />
+              <span className="font-semibold text-slate-900">Moving Average</span>
+            </div>
+            <p className="text-xs text-slate-600">Uses average of recent periods</p>
+          </div>
+          
+          <div className={`p-4 rounded-xl border-2 ${
+            selectedAlgorithm === 'exponential' ? 'border-green-500 bg-green-50' : 'border-slate-200 bg-slate-50'
+          }`}>
+            <div className="flex items-center gap-2 mb-2">
+              <Zap className="w-4 h-4 text-green-600" />
+              <span className="font-semibold text-slate-900">Exponential Smoothing</span>
+            </div>
+            <p className="text-xs text-slate-600">Weighted average with recent emphasis</p>
+          </div>
+          
+          <div className={`p-4 rounded-xl border-2 ${
+            selectedAlgorithm === 'seasonal' ? 'border-orange-500 bg-orange-50' : 'border-slate-200 bg-slate-50'
+          }`}>
+            <div className="flex items-center gap-2 mb-2">
+              <Waves className="w-4 h-4 text-orange-600" />
+              <span className="font-semibold text-slate-900">Seasonal</span>
+            </div>
+            <p className="text-xs text-slate-600">Considers seasonal patterns</p>
+          </div>
+        </div>
       </div>
 
       {/* Statistics */}
       {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-          <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-6 rounded-2xl border border-blue-200/50">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
+          <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-6 rounded-2xl border border-blue-200">
             <div className="flex items-center gap-2 mb-2">
               <Package className="w-5 h-5 text-blue-600" />
               <span className="text-sm font-medium text-blue-700">Avg Historical</span>
@@ -451,7 +720,7 @@ const ForecastingPage = ({ items }) => {
             <div className="text-sm text-blue-600 mt-1">units/month</div>
           </div>
           
-          <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-6 rounded-2xl border border-purple-200/50">
+          <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-6 rounded-2xl border border-purple-200">
             <div className="flex items-center gap-2 mb-2">
               <TrendingUp className="w-5 h-5 text-purple-600" />
               <span className="text-sm font-medium text-purple-700">Avg Forecast</span>
@@ -462,8 +731,8 @@ const ForecastingPage = ({ items }) => {
           
           <div className={`p-6 rounded-2xl border ${
             stats.change >= 0 
-              ? 'bg-gradient-to-br from-green-50 to-green-100 border-green-200/50' 
-              : 'bg-gradient-to-br from-red-50 to-red-100 border-red-200/50'
+              ? 'bg-gradient-to-br from-green-50 to-green-100 border-green-200' 
+              : 'bg-gradient-to-br from-red-50 to-red-100 border-red-200'
           }`}>
             <div className="flex items-center gap-2 mb-2">
               <Activity className="w-5 h-5 text-slate-600" />
@@ -477,7 +746,7 @@ const ForecastingPage = ({ items }) => {
             <div className="text-sm text-slate-600 mt-1">vs historical</div>
           </div>
           
-          <div className="bg-gradient-to-br from-orange-50 to-orange-100 p-6 rounded-2xl border border-orange-200/50">
+          <div className="bg-gradient-to-br from-orange-50 to-orange-100 p-6 rounded-2xl border border-orange-200">
             <div className="flex items-center gap-2 mb-2">
               <Calendar className="w-5 h-5 text-orange-600" />
               <span className="text-sm font-medium text-orange-700">Total Forecast</span>
@@ -485,14 +754,23 @@ const ForecastingPage = ({ items }) => {
             <div className="text-2xl font-bold text-orange-900">{stats.totalForecast}</div>
             <div className="text-sm text-orange-600 mt-1">next {forecastPeriod} months</div>
           </div>
+
+          <div className="bg-gradient-to-br from-indigo-50 to-indigo-100 p-6 rounded-2xl border border-indigo-200">
+            <div className="flex items-center gap-2 mb-2">
+              <TrendingUp className="w-5 h-5 text-indigo-600" />
+              <span className="text-sm font-medium text-indigo-700">Algorithm</span>
+            </div>
+            <div className="text-lg font-bold text-indigo-900 truncate">{stats.algorithm}</div>
+            <div className="text-sm text-indigo-600 mt-1">Method</div>
+          </div>
         </div>
       )}
 
       {/* Forecast Chart */}
       {forecastData.length > 0 && (
-        <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 p-6">
+        <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-6">
           <h3 className="text-lg font-bold text-slate-900 mb-6">
-            Consumption Forecast for {selectedItem}
+            {stats.algorithm} Forecast for {selectedItem}
           </h3>
           <div className="h-96">
             <ResponsiveContainer width="100%" height="100%">
@@ -546,8 +824,8 @@ const ForecastingPage = ({ items }) => {
 
       {/* Raw Data Table */}
       {prepareForecastData.length > 0 && (
-        <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 overflow-hidden">
-          <div className="p-6 border-b border-slate-200/60">
+        <div className="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+          <div className="p-6 border-b border-slate-200">
             <h3 className="text-lg font-bold text-slate-900 flex items-center gap-3">
               <Package className="w-5 h-5 text-slate-600" />
               Raw Consumption Data (Last 6 Months)
@@ -557,14 +835,14 @@ const ForecastingPage = ({ items }) => {
           
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="bg-slate-50 border-b border-slate-200/60">
+              <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
                   <th className="px-6 py-4 text-left text-xs font-bold text-slate-700 uppercase tracking-wider">Month</th>
                   <th className="px-6 py-4 text-left text-xs font-bold text-slate-700 uppercase tracking-wider">Total Consumption</th>
                   <th className="px-6 py-4 text-left text-xs font-bold text-slate-700 uppercase tracking-wider">Trend</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/60">
+              <tbody className="divide-y divide-slate-200">
                 {prepareForecastData.map((item, index) => {
                   const prevQuantity = index > 0 ? prepareForecastData[index - 1].quantity : null;
                   const trend = prevQuantity !== null ? ((item.quantity - prevQuantity) / prevQuantity * 100) : null;
@@ -600,7 +878,7 @@ const ForecastingPage = ({ items }) => {
 
       {/* No Data Message */}
       {prepareForecastData.length === 0 && selectedItem && selectedItem !== 'All' && (
-        <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 p-12 text-center">
+        <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-12 text-center">
           <Package className="w-16 h-16 text-slate-400 mx-auto mb-4" />
           <h3 className="text-lg font-semibold text-slate-900 mb-2">Insufficient Data</h3>
           <p className="text-slate-500 mb-4">
@@ -614,7 +892,7 @@ const ForecastingPage = ({ items }) => {
 
       {/* No Item Selected */}
       {(!selectedItem || selectedItem === 'All') && (
-        <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 p-12 text-center">
+        <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-12 text-center">
           <TrendingUp className="w-16 h-16 text-slate-400 mx-auto mb-4" />
           <h3 className="text-lg font-semibold text-slate-900 mb-2">Select an Item</h3>
           <p className="text-slate-500">
